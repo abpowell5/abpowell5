@@ -178,7 +178,7 @@ dt{color:var(--muted)}dd{margin:0;text-align:right;font-family:"IBM Plex Mono",m
 const $=id=>document.getElementById(id);
 const cv=$('cv'),ctx=cv.getContext('2d'),sc=$('sc'),sx=sc.getContext('2d');
 const G=20,GW=1e4,GMIN=1e-10,GOFF=1e-10;
-const TY={wire:['Wire',{}],battery:['Battery',{V:6,r:0}],ac:['AC source',{V:6,f:0.5}],resistor:['Resistor',{R:10}],bulb:['Light bulb',{R:10,P:3.6}],capacitor:['Capacitor',{C:0.1}],inductor:['Inductor',{L:1}],switch:['Switch',{on:false}]};
+const TY={wire:['Wire',{}],battery:['Battery',{V:6,r:0}],ac:['AC source',{V:6,f:0.5}],resistor:['Resistor',{R:10}],bulb:['Light bulb',{R:10,P:3.6,kind:'round'}],capacitor:['Capacitor',{C:0.1}],inductor:['Inductor',{L:1}],switch:['Switch',{on:false}]};
 const HS={schematic:{battery:10,ac:15,resistor:20,bulb:14,capacitor:5,inductor:22,switch:16},realistic:{battery:30,ac:26,resistor:22,bulb:18,capacitor:14,inductor:26,switch:22}};
 let els=[],uid=1,nodes=[],idx=new Int32Array(0),N=0,V=new Float64Array(0),ok=true;
 let mode='schematic',tool='select',sel=null,hov=null,drag=null,lastSel=-1;
@@ -295,7 +295,8 @@ function geo(e){
   const rx=uy,ry=-ux,fl=(ry>1e-3||(Math.abs(ry)<1e-3&&rx>0))?-1:1;
   return {ax,ay,bx,by,L,ux,uy,mx:(ax+bx)/2,my:(ay+by)/2,ang:Math.atan2(dy,dx),fl,nx:rx*fl,ny:ry*fl};
 }
-const hOf=e=>e.type==='wire'?0:HS[mode][e.type];
+const isL=e=>e.type==='bulb'&&e.p.kind==='long';
+const hOf=e=>e.type==='wire'?0:isL(e)?(mode==='realistic'?18:21):HS[mode][e.type];
 function potAt(e,t){
   const va=V[e.a],vb=V[e.b];
   if(e.type==='wire')return va+(vb-va)*t;
@@ -315,7 +316,7 @@ function nearest(px,py,maxd){
 }
 function hitEl(w,tol){
   const h=nearest(w.x,w.y,tol);if(h)return h.e;
-  if(mode==='realistic')for(const e of els)if(e.type==='bulb'){const g=geo(e);if(Math.hypot(w.x-(g.mx+g.nx*36),w.y-(g.my+g.ny*36))<19)return e;}
+  if(mode==='realistic')for(const e of els)if(e.type==='bulb'){const g=geo(e),o=isL(e)?40:36;if(Math.hypot(w.x-(g.mx+g.nx*o),w.y-(g.my+g.ny*o))<22)return e;}
   return null;
 }
 function col(v){const r=hi-lo;if(!(r>1e-6))return 'hsl(250 14% 64%)';let u=(v-lo)/r;u=u<0?0:u>1?1:u;return `hsl(${225+135*u} 88% ${57+5*u}%)`;}
@@ -339,9 +340,24 @@ function bands(R){
   return [BAND[Math.floor(dg/10)%10],BAND[dg%10],mul,'#c9a227'];
 }
 
+const litFill=b=>b>.02?`rgba(255,214,110,${Math.min(.9,b*.8)})`:'rgba(0,0,0,.25)';
+function schLong(gt,b){
+  if(b>.02)glow(0,0,17,b);
+  ctx.beginPath();ctx.roundRect(-21,-9,42,18,9);ctx.fillStyle=litFill(b);ctx.fill();ctx.strokeStyle=gt;ctx.lineWidth=2.6;ctx.stroke();
+  ctx.beginPath();ctx.moveTo(-21,0);ctx.lineTo(-14,0);for(let k=0;k<8;k++)ctx.lineTo(-14+(k+.5)*28/8,k%2?3.5:-3.5);ctx.lineTo(14,0);ctx.lineTo(21,0);ctx.lineWidth=2;ctx.stroke();
+}
+function realLong(b){
+  const bb=Math.min(1,b);
+  rr(-18,-6,36,12,3,'#3c4047');dot(-12,0,2.4,'#b9bec5');dot(12,0,2.4,'#b9bec5');
+  rr(-6,-17,12,11,2,'#b8bdc4');ctx.strokeStyle='#7d838b';ctx.lineWidth=1.2;for(const y of [-9,-13]){ctx.beginPath();ctx.moveTo(-6,y+1);ctx.lineTo(6,y-1);ctx.stroke();}
+  ctx.beginPath();ctx.roundRect(-7.5,-66,15,50,7.5);ctx.fillStyle=b>.02?`rgba(255,228,165,${.16+.55*bb})`:'rgba(205,225,255,.13)';ctx.fill();ctx.strokeStyle='rgba(225,238,255,.6)';ctx.lineWidth=1.4;ctx.stroke();
+  seg(-3,-17,0,-22,'#9aa2ac',1.2);seg(3,-17,3.5,-59,'#9aa2ac',1.2);seg(3.5,-59,0,-60,'#9aa2ac',1.2);
+  ctx.strokeStyle=b>.03?`rgb(255,${Math.round(190+60*bb)},${Math.round(110+120*bb)})`:'#8a8a8a';ctx.lineWidth=1.4;ctx.beginPath();ctx.moveTo(0,-22);for(let k=1;k<=14;k++)ctx.lineTo(k%2?-2:1,-22-k*38/14);ctx.stroke();
+  if(b>.02)glow(0,-41,10,b);
+}
 const SCH={
   resistor(e,h,ca,cb,gt){ctx.strokeStyle=gt;ctx.lineWidth=2.6;ctx.beginPath();ctx.moveTo(-20,0);for(let k=0;k<6;k++)ctx.lineTo(-20+(k+.5)*40/6,k%2?7:-7);ctx.lineTo(20,0);ctx.stroke();},
-  bulb(e,h,ca,cb,gt,gh){const b=gh||blind?0:bright(e);if(b>.02)glow(0,0,14,b);ctx.beginPath();ctx.arc(0,0,14,0,7);ctx.fillStyle=b>.02?`rgba(255,214,110,${Math.min(.9,b*.8)})`:'rgba(0,0,0,.25)';ctx.fill();ctx.strokeStyle=gt;ctx.lineWidth=2.6;ctx.stroke();ctx.beginPath();ctx.moveTo(-14,0);ctx.lineTo(-7,0);ctx.bezierCurveTo(-7,-15,7,-15,7,0);ctx.lineTo(14,0);ctx.stroke();},
+  bulb(e,h,ca,cb,gt,gh){const b=gh||blind?0:bright(e);if(isL(e))return schLong(gt,b);if(b>.02)glow(0,0,14,b);ctx.beginPath();ctx.arc(0,0,14,0,7);ctx.fillStyle=b>.02?`rgba(255,214,110,${Math.min(.9,b*.8)})`:'rgba(0,0,0,.25)';ctx.fill();ctx.strokeStyle=gt;ctx.lineWidth=2.6;ctx.stroke();ctx.beginPath();ctx.moveTo(-14,0);ctx.lineTo(-7,0);ctx.bezierCurveTo(-7,-15,7,-15,7,0);ctx.lineTo(14,0);ctx.stroke();},
   battery(e,h,ca,cb,gt){ctx.strokeStyle=gt;ctx.lineWidth=2.6;for(const [x,y] of [[-9,6],[-3,13],[3,6],[9,13]]){ctx.beginPath();ctx.moveTo(x,-y);ctx.lineTo(x,y);ctx.stroke();}ctx.beginPath();ctx.moveTo(-3,0);ctx.lineTo(3,0);ctx.stroke();plus(17,-12,cb);},
   ac(e,h,ca,cb,gt){ctx.strokeStyle=gt;ctx.lineWidth=2.6;ctx.beginPath();ctx.arc(0,0,15,0,7);ctx.stroke();ctx.beginPath();for(let x=-9;x<=9;x++){const y=-5*Math.sin(x/9*Math.PI);x===-9?ctx.moveTo(x,y):ctx.lineTo(x,y);}ctx.stroke();plus(22,-12,cb);},
   capacitor(e,h,ca,cb){seg(-5,-13,-5,13,ca,3.2);seg(5,-13,5,13,cb,3.2);},
@@ -352,7 +368,7 @@ const REAL={
   battery(){rr(-30,-12,42,24,[4,0,0,4],'#24272d');rr(12,-12,18,24,[0,4,4,0],'#c47a33');rr(30,-5,4,10,1.5,'#cfd3d8');shade(-30,-12,60,24,4);plus(21,0,'#fff3e0');seg(-25,0,-17,0,'#d7dbe0',1.8);},
   ac(e){rr(-26,-18,52,36,5,'#2b313b','#4d5664');rr(-19,-13,38,17,3,'#0b231c');ctx.strokeStyle='#5fe0a8';ctx.lineWidth=1.6;ctx.beginPath();const ph=2*Math.PI*e.p.f*simT;for(let x=-16;x<=16;x++){const y=-4.5-5*Math.sin(x/16*2*Math.PI-ph);x===-16?ctx.moveTo(x,y):ctx.lineTo(x,y);}ctx.stroke();dot(-8,10,3,'#9aa3ad');dot(2,10,3,'#9aa3ad');dot(12,10,2,'#5fe0a8');dot(-26,0,4.5,'#15171b');dot(26,0,4.5,'#d83b3b');},
   resistor(e){rr(-22,-7,44,14,7,'#d9c49b');bands(e.p.R).forEach((c,k)=>{ctx.fillStyle=c;ctx.fillRect([-14,-8,-2,12][k],-7,4,14);});shade(-22,-7,44,14,7);},
-  bulb(e,h,ca,cb,gt,gh){const b=gh||blind?0:bright(e),bb=Math.min(1,b);
+  bulb(e,h,ca,cb,gt,gh){const b=gh||blind?0:bright(e),bb=Math.min(1,b);if(isL(e))return realLong(b);
     rr(-18,-6,36,12,3,'#3c4047');dot(-12,0,2.4,'#b9bec5');dot(12,0,2.4,'#b9bec5');
     rr(-8,-20,16,14,2,'#b8bdc4');ctx.strokeStyle='#7d838b';ctx.lineWidth=1.2;for(const y of [-9,-13,-17]){ctx.beginPath();ctx.moveTo(-8,y+1);ctx.lineTo(8,y-1);ctx.stroke();}
     ctx.beginPath();ctx.arc(0,-36,17,0,7);ctx.fillStyle=b>.02?`rgba(255,228,165,${.16+.55*bb})`:'rgba(205,225,255,.13)';ctx.fill();ctx.strokeStyle='rgba(225,238,255,.6)';ctx.lineWidth=1.4;ctx.stroke();
@@ -450,7 +466,7 @@ function draw(){
   ctx.font='600 13px "IBM Plex Sans",sans-serif';for(const e of els)label(e);
   if(drag&&drag.k==='place'){
     const b=endFor(drag.g0,drag.g1,tool);
-    if(b.x!==drag.g0.x||b.y!==drag.g0.y){ctx.globalAlpha=.6;const t=mk(tool,drag.g0.x,drag.g0.y,b.x,b.y);uid--;drawEl(t,true);ctx.globalAlpha=1;}
+    if(b.x!==drag.g0.x||b.y!==drag.g0.y){ctx.globalAlpha=.6;const t=mkT(tool,drag.g0.x,drag.g0.y,b.x,b.y);uid--;drawEl(t,true);ctx.globalAlpha=1;}
     dot(drag.g0.x*G,drag.g0.y*G,4,'#9fb0c4');
   }
   const s=els.find(e=>e.id===sel);
@@ -502,6 +518,7 @@ function frame(now){
 }
 
 /* ---------- editing ---------- */
+const mkT=(t,a,b,c,d)=>t==='lbulb'?mk('bulb',a,b,c,d,{kind:'long',R:20}):mk(t,a,b,c,d);
 const snapG=w=>({x:Math.round(w.x/G),y:Math.round(w.y/G)});
 function toWorld(ev){const r=cv.getBoundingClientRect();return {x:(ev.clientX-r.left-view.x)/view.s,y:(ev.clientY-r.top-view.y)/view.s};}
 function endFor(g0,g1,t){
@@ -513,7 +530,7 @@ function endFor(g0,g1,t){
 const ser=()=>JSON.stringify({els:els.map(e=>[e.type,e.x1,e.y1,e.x2,e.y2,e.p]),vm:[vm.on,vm.x,vm.y,vm.a.x,vm.a.y,vm.b.x,vm.b.y],am:[am.on,am.x,am.y,am.t.x,am.t.y]});
 function deser(s){
   const o=JSON.parse(s);if(!o||!Array.isArray(o.els))throw new Error('bad');
-  els=o.els.filter(a=>Array.isArray(a)&&TY[a[0]]).map(a=>{const p={};const d=TY[a[0]][1];for(const k in d){const v=a[5]&&a[5][k];p[k]=typeof d[k]==='boolean'?!!v:(isFinite(+v)&&+v>=0?+v:d[k]);}return mk(a[0],Math.round(+a[1]),Math.round(+a[2]),Math.round(+a[3]),Math.round(+a[4]),p);});
+  els=o.els.filter(a=>Array.isArray(a)&&TY[a[0]]).map(a=>{const p={};const d=TY[a[0]][1];for(const k in d){const v=a[5]&&a[5][k];p[k]=typeof d[k]==='string'?(v==='long'?'long':d[k]):typeof d[k]==='boolean'?!!v:(isFinite(+v)&&+v>=0?+v:d[k]);}return mk(a[0],Math.round(+a[1]),Math.round(+a[2]),Math.round(+a[3]),Math.round(+a[4]),p);});
   const n=v=>isFinite(+v)?+v:0;
   if(Array.isArray(o.vm)){vm.on=!!o.vm[0];[vm.x,vm.y,vm.a.x,vm.a.y,vm.b.x,vm.b.y]=o.vm.slice(1).map(n);}
   if(Array.isArray(o.am)){am.on=!!o.am[0];[am.x,am.y,am.t.x,am.t.y]=o.am.slice(1).map(n);}
@@ -563,7 +580,7 @@ cv.addEventListener('pointermove',ev=>{
 });
 cv.addEventListener('pointerup',()=>{
   if(!drag)return;const d=drag;drag=null;
-  if(d.k==='place'){const b=endFor(d.g0,d.g1,tool);if(b.x!==d.g0.x||b.y!==d.g0.y){snap();const e=mk(tool,d.g0.x,d.g0.y,b.x,b.y);els.push(e);sel=e.id;changed();}}
+  if(d.k==='place'){const b=endFor(d.g0,d.g1,tool);if(b.x!==d.g0.x||b.y!==d.g0.y){snap();const e=mkT(tool,d.g0.x,d.g0.y,b.x,b.y);els.push(e);sel=e.id;changed();}}
   else if(d.k==='end'||d.k==='move'){
     if(d.moved)changed();
     else if(d.k==='move'&&d.e.type==='switch'){snap();d.e.p.on=!d.e.p.on;changed();}
@@ -589,19 +606,20 @@ const IC={
   battery:'<path d="M1 12h7M8 5v14M12 8.5v7M12 12h11"/><path d="M17 5h4M19 3v4" stroke-width="1.6"/>',
   ac:'<circle cx="12" cy="12" r="7"/><path d="M8 12c1.3-3.4 2.7-3.4 4 0s2.7 3.4 4 0M1 12h4M19 12h4"/>',
   resistor:'<path d="M1 12h4l1.5-5 3 10 3-10 3 10 3-10 1.5 5h4"/>',
+  lbulb:'<rect x="3.5" y="8" width="17" height="8" rx="4"/><path d="M1 12h2.5M20.5 12h2.5M7 12l1.5-1.5 1.5 3 1.5-3 1.5 3 1.5-3 1.5 3 1 -1.5"/>',
   bulb:'<circle cx="12" cy="12" r="7"/><path d="M1 12h6M17 12h6M7.5 12c0-6 9-6 9 0"/>',
   capacitor:'<path d="M1 12h9M10 4.5v15M14 4.5v15M14 12h9"/>',
   inductor:'<path d="M1 13h3a2.6 2.6 0 0 1 5.2 0a2.6 2.6 0 0 1 5.2 0a2.6 2.6 0 0 1 5.2 0h3.4"/>',
   switch:'<path d="M1 16h4M19 16h4M6.5 16L17 8"/><circle cx="5.5" cy="16" r="1.8" fill="currentColor"/><circle cx="18.5" cy="16" r="1.8" fill="currentColor"/>',
   erase:'<path d="M4 7h16M9.5 7V4h5v3M6 7l1 13h10l1-13"/>'
 };
-const TOOLS=[['select','Select'],['wire','Wire'],['battery','Battery'],['ac','AC source'],['resistor','Resistor'],['bulb','Bulb'],['capacitor','Capacitor'],['inductor','Inductor'],['switch','Switch'],['erase','Erase']];
-$('rail').innerHTML=TOOLS.map(([k,n],i)=>(i===1||i===9?'<hr>':'')+`<button data-t="${k}" aria-pressed="${k==='select'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>${n}</button>`).join('');
+const TOOLS=[['select','Select'],['wire','Wire'],['battery','Battery'],['ac','AC source'],['resistor','Resistor'],['bulb','Round bulb'],['lbulb','Long bulb'],['capacitor','Capacitor'],['inductor','Inductor'],['switch','Switch'],['erase','Erase']];
+$('rail').innerHTML=TOOLS.map(([k,n],i)=>(i===1||i===10?'<hr>':'')+`<button data-t="${k}" aria-pressed="${k==='select'}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>${n}</button>`).join('');
 function setTool(t){tool=t;document.querySelectorAll('#rail button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.t===t)));
   $('hint').textContent=t==='select'?'Click a part to select it · drag to move · drag a white end handle to stretch · click a switch to flip it · drag empty space to pan'
    :t==='wire'?'Drag from one grid point to another to lay a wire. Parts connect wherever their ends meet.'
    :t==='erase'?'Click a part to remove it.'
-   :`Drag between grid points to place a ${TY[t][0].toLowerCase()}, or click for a standard size. Press Esc for Select.`;}
+   :`Drag between grid points to place a ${t==='lbulb'?'long bulb':t==='bulb'?'round bulb':TY[t][0].toLowerCase()}, or click for a standard size. Press Esc for Select.`;}
 $('rail').addEventListener('click',ev=>{const b=ev.target.closest('button');if(b)setTool(b.dataset.t);});
 
 /* ---------- inspector ---------- */
@@ -611,8 +629,9 @@ function renderInsp(){
   if(!e){box.innerHTML='<h2>Inspector</h2><p class="sub" id="note"></p><p class="sub">Select any part to change its value and read the voltage across it, the current through it and its power. Press R to rotate, Delete to remove.</p>';$('note').textContent=note;return;}
   const F=FIELDS[e.type]||[];
   const lk=quizOn?' disabled':'';
-  box.innerHTML=`<h2>${TY[e.type][0]}</h2>`+F.map(([k,n,u])=>`<label class="fld"><span>${n}</span><span class="in"><input${lk} data-k="${k}" value="${fmtSI(e.p[k])}" inputmode="decimal" autocomplete="off"><b>${u}</b></span></label>`).join('')
+  box.innerHTML=`<h2>${e.type==='bulb'?(isL(e)?'Long bulb':'Round bulb'):TY[e.type][0]}</h2>`+F.map(([k,n,u])=>`<label class="fld"><span>${n}</span><span class="in"><input${lk} data-k="${k}" value="${fmtSI(e.p[k])}" inputmode="decimal" autocomplete="off"><b>${u}</b></span></label>`).join('')
    +(quizOn?'<p class="sub">Values are locked in Predict mode.</p><dl id="insR"></dl><div class="acts" hidden>':(F.length?'<p class="sub">Use prefixes: 2.2k, 470u, 10m.</p>':'')+'<dl id="insR"></dl><div class="acts">')
+   +(e.type==='bulb'?`<button data-act="kind">${isL(e)?'Make it a round bulb (R ÷ 2)':'Make it a long bulb (R × 2)'}</button>`:'')
    +(e.type==='switch'?`<button data-act="tog">${e.p.on?'Open switch':'Close switch'}</button>`:'')
    +(e.type==='battery'||e.type==='ac'?'<button data-act="flip">Reverse polarity</button>':'')
    +'<button data-act="rot">Rotate</button><button data-act="del">Delete</button></div>';
@@ -627,6 +646,7 @@ $('insp').addEventListener('click',ev=>{
   const b=ev.target.closest('button[data-act]');if(!b||quizOn)return;const e=els.find(x=>x.id===sel);if(!e)return;snap();
   const a=b.dataset.act;
   if(a==='tog')e.p.on=!e.p.on;
+  else if(a==='kind'){const L=!isL(e);e.p.kind=L?'long':'round';e.p.R=L?e.p.R*2:e.p.R/2;}
   else if(a==='flip'){[e.x1,e.y1,e.x2,e.y2]=[e.x2,e.y2,e.x1,e.y1];}
   else if(a==='rot')rotateEl(e);
   else if(a==='del'){els=els.filter(x=>x!==e);sel=null;}
@@ -680,6 +700,10 @@ const PRE=[
   els:[['battery',6,11,6,7],['path',[[6,7],[6,5],[9,5]]],['bulb',9,5,13,5],['path',[[13,5],[16,5]]],['bulb',16,5,20,5],['path',[[20,5],[23,5],[23,13],[6,13],[6,11]]]],vm:[26,1.5,9,5,13,5],am:[26,8,23,9]},
  {n:'Two bulbs in parallel',note:'Each bulb gets the full 6 V, so each glows as brightly as a single bulb, and the battery supplies twice the current (1.2 A). Erase one bulb and the other stays lit.',
   els:[['battery',6,12,6,8],['path',[[6,8],[6,4],[20,4]]],['path',[[13,4],[13,8]]],['bulb',13,8,13,12],['path',[[13,12],[13,16]]],['path',[[20,4],[20,8]]],['bulb',20,8,20,12],['path',[[20,12],[20,16],[6,16],[6,12]]]],vm:[23,3,13,8,13,12],am:[23,10,9,4]},
+ {n:'Long and round bulbs in series',note:'Bulb A is a round bulb (10 Ω); bulb B is a long bulb (20 Ω). Both carry the same 0.20 A, so the long bulb, with more resistance, uses more power (I²R) and glows brighter.',
+  els:[['battery',6,11,6,7],['path',[[6,7],[6,5],[9,5]]],['bulb',9,5,13,5],['path',[[13,5],[16,5]]],['bulb',16,5,20,5,{kind:'long',R:20}],['path',[[20,5],[23,5],[23,13],[6,13],[6,11]]]],vm:[26,1.5,16,5,20,5],am:[26,8,23,9]},
+ {n:'Long and round bulbs in parallel',note:'Bulb A is a round bulb (10 Ω); bulb B is a long bulb (20 Ω). Each has the full 6 V, so the round bulb, with less resistance, draws more current, uses more power (V²/R) and glows brighter.',
+  els:[['battery',6,12,6,8],['path',[[6,8],[6,4],[20,4]]],['path',[[13,4],[13,8]]],['bulb',13,8,13,12],['path',[[13,12],[13,16]]],['path',[[20,4],[20,8]]],['bulb',20,8,20,12,{kind:'long',R:20}],['path',[[20,12],[20,16],[6,16],[6,12]]]],vm:[23,3,20,8,20,12],am:[23,10,20,6]},
  {n:'Series and parallel bulbs',note:'Bulb A carries the total current, so it is brightest; bulbs B and C share it. Try removing C with Erase and watch A and B.',
   els:[['battery',4,12,4,8],['path',[[4,8],[4,4],[7,4]]],['bulb',7,4,11,4],['path',[[11,4],[24,4],[24,8]]],['path',[[16,4],[16,8]]],['bulb',16,8,16,12],['bulb',24,8,24,12],['path',[[16,12],[16,16]]],['path',[[24,12],[24,16],[4,16],[4,12]]]],vm:[27,3,16,8,16,12],am:[27,10,20,4]},
  {n:'RC charging',note:'Click the switch to close it. With R = 10 kΩ and C = 100 µF, τ = RC = 1 s: the current falls as the capacitor voltage rises toward 6 V.',
@@ -752,6 +776,10 @@ const QZ=[
   ex:'Each branch has the full 6 V across it, so each bulb carries 6 V / 10 Ω = 0.60 A. The battery supplies the sum: 1.2 A.',w:'The ammeter clamps the battery’s wire.'},
  {p:'Two bulbs in parallel',q:'At t = 2 s, bulb B will be removed. What happens to bulb A?',ch:BR,a:1,s:[[2,'remove','bulb',1]],
   ex:'Bulb A is connected directly across the battery, so it still has 6 V and 0.60 A. Only the battery’s current changes, from 1.2 A to 0.60 A.',w:'Bulb B disappears at t = 2 s. Watch the ammeter.'},
+ {p:'Long and round bulbs in series',q:'Bulb A is a round bulb and bulb B is a long bulb (twice the resistance). In series, which glows brighter?',ch:['A, the round bulb','B, the long bulb','They are equally bright'],a:1,
+  ex:'In series both bulbs carry the same current (0.20 A). With the same I, power I²R is larger for the larger resistance: the long bulb uses 0.80 W and the round bulb 0.40 W.',w:'Select each bulb to compare their power in the Inspector.'},
+ {p:'Long and round bulbs in parallel',q:'Bulb A is a round bulb and bulb B is a long bulb (twice the resistance). In parallel, which glows brighter?',ch:['A, the round bulb','B, the long bulb','They are equally bright'],a:0,
+  ex:'In parallel both bulbs have the same 6 V. With the same V, power V²/R is larger for the smaller resistance: the round bulb uses 3.6 W and the long bulb 1.8 W.',w:'The ammeter shows the long bulb’s current, 0.30 A; the round bulb carries 0.60 A.'},
  {p:'Series and parallel bulbs',q:'All three bulbs are identical. Rank their brightness.',ch:['A > B = C','A = B = C','B = C > A','A < B < C'],a:0,
   ex:'All of the current passes through A (0.40 A), then splits equally between B and C (0.20 A each). Since P = I²R, A is brightest and B and C are equal.'},
  {p:'Series and parallel bulbs',q:'Each bulb is 10 Ω and the battery is 6 V. Predict the voltage across bulb B.',num:2,u:'V',
@@ -844,7 +872,7 @@ ro.observe($('stage'));
 setTool('select');
 let restored=false;
 try{const m=localStorage.getItem('circuitBench.mode');if(m==='realistic'||m==='schematic')setMode(m);const s=localStorage.getItem('circuitBench.v1');if(s){deser(s);if(els.length){restored=true;note='Your last circuit was restored. Choose an example to start over.';build();renderInsp();}}}catch(_){}
-if(!restored)loadPreset(3,false);
+if(!restored)loadPreset(PRE.findIndex(p=>p.n==='Series and parallel bulbs'),false);
 setInterval(updatePanel,150);updatePanel();
 requestAnimationFrame(frame);
 }
